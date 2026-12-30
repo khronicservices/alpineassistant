@@ -2,7 +2,7 @@ import sqlite3,json,os,copy,time,re
 from pathlib import Path
 from defaults import DEFAULT,EMOJIS
 ROOT=Path(os.getenv('DATA_DIR','data')); ROOT.mkdir(parents=True,exist_ok=True)
-DB=sqlite3.connect(ROOT/'exceed.sqlite3')
+DB=sqlite3.connect(ROOT/'alpine.sqlite3')
 DB.execute('PRAGMA journal_mode=WAL')
 DB.execute('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
 DB.execute('CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, ts INTEGER, kind TEXT, detail TEXT)')
@@ -14,11 +14,11 @@ def put(key,value):
     with DB: DB.execute('INSERT INTO kv VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,json.dumps(value,ensure_ascii=False)))
 def config():
     data=get('config',DEFAULT)
-    if data.get('color','').lower()=='#86c6d5':data['color']=DEFAULT['color']
     for key,val in DEFAULT.items():
         if key not in data:data[key]=copy.deepcopy(val)
     for key,val in DEFAULT['audit_routes'].items():data['audit_routes'].setdefault(key,val)
     for key,val in DEFAULT['verification'].items():data['verification'].setdefault(key,val)
+    for key,val in DEFAULT['emoji_ids'].items():data['emoji_ids'].setdefault(key,val)
     return data
 def record(kind,detail,ts=None):
     with DB: DB.execute('INSERT INTO events(ts,kind,detail) VALUES(?,?,?)',(int(ts if ts is not None else time.time()),kind,str(detail)))
