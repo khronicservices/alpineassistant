@@ -22,8 +22,8 @@ NO=discord.AllowedMentions.none()
 def emb(title,desc='',icon=None):
     e=discord.Embed(title=branding.title(bot,icon,title)[:256] if icon else title[:256],description=desc[:4096] or None,colour=int(config()['color'].lstrip('#'),16),timestamp=discord.utils.utcnow())
     avatar=getattr(getattr(bot,'user',None),'display_avatar',None)
-    e.set_author(name='ALPINE GAMING',icon_url=str(avatar.url) if avatar else None)
-    e.set_footer(text='ALPINE ASSISTANT  |  ALPINE GAMING')
+    e.set_author(name='EXCEED REALITY',icon_url=str(avatar.url) if avatar else None)
+    e.set_footer(text='EDR BOT  |  EXCEED REALITY')
     return e
 def emoji(k):return branding.resolve(bot,k)
 def heading(k,title):return branding.title(bot,k,title)
@@ -61,7 +61,7 @@ async def log(kind,detail,ticket=False,file=None,when=None):
         e=emb(title,body,icon=key);e.timestamp=stamp
         try:await webhooks.send(ch,bot,e,file=file)
         except (discord.HTTPException,ValueError):
-            logging.warning('Webhook log failed; attempting direct Alpine Assistant delivery. Check Manage Webhooks.')
+            logging.warning('Webhook log failed; attempting direct EDR Bot delivery. Check Manage Webhooks.')
             try:await ch.send(embed=e,allowed_mentions=NO,**({'file':file} if file and not file.fp.closed else {}))
             except discord.HTTPException:logging.exception('Log delivery failed; check channel permissions')
 verification=Verification(bot,GUILD,emb,log)
@@ -99,7 +99,7 @@ class Panel(discord.ui.LayoutView):
             groups=ticket_panel_groups(c)
             keys=groups[0] if groups else []
         container=discord.ui.Container(discord.ui.TextDisplay(f"## {heading('ticket',c['panel_title'])}\n{c['panel_description']}"),accent_colour=int(c['color'].lstrip('#'),16))
-        if with_banner:container.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem('attachment://banner.png',description='Alpine Gaming banner')))
+        if with_banner:container.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem('attachment://banner.png',description='Exceed Reality banner')))
         for k in keys:
             t=c['tickets'][k]
             b=button(t['name'][:80],f'er:open:{k}',discord.ButtonStyle.primary,t['emoji'])
@@ -136,7 +136,7 @@ async def open_ticket(i,k):
             r=g.get_role(int(rid))
             if r and r!=g.default_role: ow[r]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
         prefix=(re.sub(r'[^a-z0-9]+','-',cfg['name'].lower()).strip('-')[:45] or 'ticket') if k.startswith('custom-') else k
-        ch=await g.create_text_channel(f'{prefix}-{i.user.name}'[:90],category=cat,overwrites=ow,reason='Alpine ticket')
+        ch=await g.create_text_channel(f'{prefix}-{i.user.name}'[:90],category=cat,overwrites=ow,reason='Exceed ticket')
         t=dict(type=k,name=cfg['name'],owner=str(i.user.id),roles=cfg['roles'],sections=cfg['sections'],s=0,q=0,answers=[],state='question',claim='',created=int(time.time()),submitted=False,cleanup=[],history=[])
         save_ticket(ch.id,t)
         await log('ticket_open',{'Ticket':ch.mention,'Applicant':i.user.mention,'Type':cfg['name']},True)
@@ -159,7 +159,7 @@ async def answer(ch,t,value,msgid=None):
     if msgid:t['cleanup'].append(str(msgid))
     t['q']+=1;save_ticket(ch.id,t);await ask(ch,t)
 def transcript_text(ch,t,messages):
-    return f"ALPINE GAMING | {t['name']}\nTicket {ch.id} | Applicant {t['owner']}\n\n"+'\n\n'.join(f"{a['section']}\n{a['question']}\n{a['answer']}" for a in t['answers'])+'\n\nConversation\n'+'\n'.join(messages)
+    return f"EXCEED REALITY | {t['name']}\nTicket {ch.id} | Applicant {t['owner']}\n\n"+'\n\n'.join(f"{a['section']}\n{a['question']}\n{a['answer']}" for a in t['answers'])+'\n\nConversation\n'+'\n'.join(messages)
 async def finish(ch,t):
     # Preserve full text answers before deleting the questionnaire.
     t['submitted']=True;t['state']='open';save_ticket(ch.id,t)
@@ -191,7 +191,7 @@ async def finish(ch,t):
     for n,page in enumerate(pages,1):
         try:await webhooks.send(ch,bot,submission(page,n),banner=(n==1))
         except (discord.HTTPException,ValueError):
-            logging.exception('Alpine webhook submission failed')
+            logging.exception('EDR webhook submission failed')
             # Keep applicant data accessible even if webhook permission is absent.
             await ch.send(embed=submission(page,n))
     await ch.send(embed=emb('Application Submitted','Your responses have been recorded. A staff member will assist you shortly.',icon='ticket_alt'),view=controls())
@@ -272,12 +272,12 @@ async def punish(rule,m,detail,added=None):
     try:
         if safe_member(m):
             if action=='timeout' and not m.guild_permissions.administrator:
-                await m.timeout(dt.timedelta(minutes=int(r['minutes'])),reason=f'Alpine security: {rule}')
+                await m.timeout(dt.timedelta(minutes=int(r['minutes'])),reason=f'Exceed security: {rule}')
             elif action=='strip':
                 roles=[x for x in m.roles if not x.is_default() and not x.managed and x<m.guild.me.top_role and any(getattr(x.permissions,p) for p in DANGEROUS)]
-                if roles:await m.remove_roles(*roles,reason=f'Alpine security: {rule}')
-            elif action in ('kick','kick_both'): await m.kick(reason=f'Alpine security: {rule}')
-            elif action=='ban': await m.ban(reason=f'Alpine security: {rule}',delete_message_seconds=0)
+                if roles:await m.remove_roles(*roles,reason=f'Exceed security: {rule}')
+            elif action in ('kick','kick_both'): await m.kick(reason=f'Exceed security: {rule}')
+            elif action=='ban': await m.ban(reason=f'Exceed security: {rule}',delete_message_seconds=0)
         if action=='kick_both' and added and safe_member(added):await added.kick(reason='Unauthorized bot addition')
     except discord.HTTPException as e:await log('security',{'User':m.mention,'Rule':rule,'Status':'Enforcement failed','Error':str(e)})
 def hit(rule,uid):
@@ -442,7 +442,7 @@ async def ban_cmd(i:discord.Interaction,member:discord.Member,reason:str='No rea
 async def warn(i:discord.Interaction,member:discord.Member,reason:str):
     if not mod(i,member):return await reply(i,'Not authorized.')
     await log('warn',{'User':member.mention,'Moderator':i.user.mention,'Reason':reason})
-    try:await member.send(embed=emb('Alpine Gaming | Warning',reason))
+    try:await member.send(embed=emb('Exceed Reality | Warning',reason))
     except discord.HTTPException:pass
     await reply(i,'Warning recorded.')
 @bot.tree.command(name='opencase',description='Open a moderation case')
@@ -482,7 +482,7 @@ async def serverlock(i:discord.Interaction):
             if ticket_data(ch.id):continue
             ow=ch.overwrites_for(g.default_role);snap[str(ch.id)]=[ow.send_messages,ow.connect,ow.send_messages_in_threads,ow.create_public_threads,ow.create_private_threads];put('lock_snapshot',snap)
             ow.send_messages=False;ow.connect=False;ow.send_messages_in_threads=False;ow.create_public_threads=False;ow.create_private_threads=False
-            try:await ch.set_permissions(g.default_role,overwrite=ow,reason='Alpine server lock')
+            try:await ch.set_permissions(g.default_role,overwrite=ow,reason='Exceed server lock')
             except discord.HTTPException:fail+=1
         await log('server_lock',{'Moderator':i.user.mention,'Channels Processed':len(snap),'Failures':fail});await reply(i,f'Lock attempted on {len(snap)} targets; {fail} failures. Explicit role allows can override @everyone.')
 @bot.tree.command(name='serverunlock',description='Restore saved default role channel permissions')
@@ -496,7 +496,7 @@ async def serverunlock(i:discord.Interaction):
             ch=channel(cid)
             if not ch:continue
             ow=ch.overwrites_for(i.guild.default_role);ow.send_messages,ow.connect,ow.send_messages_in_threads,ow.create_public_threads,ow.create_private_threads=vals
-            try:await ch.set_permissions(i.guild.default_role,overwrite=None if ow.is_empty() else ow,reason='Alpine server unlock')
+            try:await ch.set_permissions(i.guild.default_role,overwrite=None if ow.is_empty() else ow,reason='Exceed server unlock')
             except discord.HTTPException:remaining[cid]=vals
         put('lock_snapshot',remaining or None);await log('server_unlock',{'Moderator':i.user.mention,'Pending Restorations':len(remaining)});await reply(i,f'Unlocked; {len(remaining)} failed restorations.')
 @bot.tree.command(name='sendverification',description='Publish the configured member verification panel')
@@ -518,19 +518,18 @@ async def announcement(i,title,body,link=None):
     await i.response.defer(ephemeral=True)
     try:
         e=emb(title,body,icon='logs')
-        await webhooks.send(i.channel,bot,e,banner=True,link=link,link_label='Visit Alpine Gaming')
+        await webhooks.send(i.channel,bot,e,banner=True,link=link,link_label='Visit Exceed Reality')
     except (discord.HTTPException,ValueError):
         logging.exception('Announcement webhook failed')
-        return await reply(i,'Could not publish Alpine Assistant webhook. Check Manage Webhooks and channel permissions.')
+        return await reply(i,'Could not publish EDR Bot webhook. Check Manage Webhooks and channel permissions.')
     await reply(i,'Published.')
 @bot.tree.command(name='sendrequirements',description='Publish official roster requirements')
 async def requirements(i:discord.Interaction):
-    await announcement(i,'Player Requirements',config()['player_requirements'])
+    body=Path(__file__).with_name('content').joinpath('player-requirements.txt').read_text().split('\n',1)[1]
+    body=re.sub(r'(?m)^__(.+?)__$',r'## \1',body).replace('-# The following','The following')
+    await announcement(i,'Player Requirements',body)
 @bot.tree.command(name='sendwebsite',description='Publish the official website')
-async def website(i:discord.Interaction):
-    url=config()['website_url']
-    if not url:return await reply(i,'Configure your official website in Dashboard > Announcements first.')
-    await announcement(i,'Official Website','Explore our organization, competitive vision and latest updates.',url)
+async def website(i:discord.Interaction):await announcement(i,'Official Website','Explore our organization, competitive vision and latest updates.','https://exceedreality.org')
 @bot.tree.command(name='sendguidelines',description='Publish community guidelines')
 async def guidelines(i:discord.Interaction):await announcement(i,'Community Guidelines',config()['guidelines'])
 @bot.tree.command(name='8ball',description='Ask the magic 8-ball a question')
@@ -573,7 +572,7 @@ class Help(discord.ui.View):
             async def cb(i,category=k):await i.response.edit_message(embed=emb(category,HELP[category]),view=self)
             b.callback=cb;self.add_item(b)
 @bot.tree.command(name='commands',description='Explore command categories')
-async def commands_cmd(i:discord.Interaction):await i.response.send_message(embed=emb('Alpine Gaming | Commands','Choose a category.'),view=Help(),ephemeral=True)
+async def commands_cmd(i:discord.Interaction):await i.response.send_message(embed=emb('Exceed Reality | Commands','Choose a category.'),view=Help(),ephemeral=True)
 @bot.tree.error
 async def command_error(i,error):
     logging.error('Command failed: %s',error);await reply(i,'Command failed. Verify permissions, role hierarchy and input.')
