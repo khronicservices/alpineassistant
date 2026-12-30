@@ -11,7 +11,7 @@ import branding,webhooks
 from log_format import mention, role_fields, permission_delta, changed_fields, value_text
 from verification import Verification
 from message_audit import MessageAudit,prune
-from store import config,get,put,record,ROOT
+from store import config,get,put,record,ROOT,ticket_panel_groups
 logging.basicConfig(level=logging.INFO)
 GUILD=int(os.environ['GUILD_ID'])
 TOKEN=os.environ['DISCORD_TOKEN']
@@ -92,12 +92,16 @@ def choice_view(options):
     return Dispatch([discord.ui.Select(custom_id='er:answer',placeholder='Select your answer',options=[discord.SelectOption(label=x[:100],value=str(n)) for n,x in enumerate(options)])])
 def panel_view(k,t): return Dispatch([button(t['name'][:80],f'er:open:{k}',discord.ButtonStyle.primary,t['emoji'])])
 class Panel(discord.ui.LayoutView):
-    def __init__(self,with_banner=False):
+    def __init__(self,with_banner=False,keys=None,snapshot=None):
         super().__init__(timeout=None)
-        c=config()
+        c=snapshot if snapshot is not None else config()
+        if keys is None:
+            groups=ticket_panel_groups(c)
+            keys=groups[0] if groups else []
         container=discord.ui.Container(discord.ui.TextDisplay(f"## {heading('ticket',c['panel_title'])}\n{c['panel_description']}"),accent_colour=int(c['color'].lstrip('#'),16))
         if with_banner:container.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem('attachment://banner.png',description='Alpine Gaming banner')))
-        for k,t in c['tickets'].items():
+        for k in keys:
+            t=c['tickets'][k]
             b=button(t['name'][:80],f'er:open:{k}',discord.ButtonStyle.primary,t['emoji'])
             async def cb(i):
                 try:await dispatch(i)
@@ -109,11 +113,19 @@ class Panel(discord.ui.LayoutView):
         self.add_item(container)
 async def publish_panel(ch):
     await branding.refresh(bot,GUILD)
-    await ch.send(view=Panel(with_banner=True),file=discord.File(Path(__file__).parent/'static/banner.png',filename='banner.png'))
+    c=config()
+    groups=ticket_panel_groups(c)
+    if not groups:raise ValueError('Enable at least one ticket type before publishing.')
+    for n,keys in enumerate(groups):
+        kwargs={'view':Panel(with_banner=(n==0),keys=keys,snapshot=c)}
+        if n==0:kwargs['file']=discord.File(Path(__file__).parent/'static/banner.png',filename='banner.png')
+        await ch.send(**kwargs)
 async def open_ticket(i,k):
     c=config(); cfg=c['tickets'].get(k)
-    if not cfg: return await reply(i,'This ticket type is unavailable.')
+    if not cfg or not cfg.get('enabled',True): return await reply(i,'This ticket type is unavailable.')
     async with locks[f'open:{i.user.id}']:
+        cfg=config()['tickets'].get(k)
+        if not cfg or not cfg.get('enabled',True):return await reply(i,'This ticket type is unavailable.')
         if any(t['owner']==str(i.user.id) and t['type']==k and t['state']!='closed' for t in get('tickets',{}).values()): return await reply(i,'You already have an open ticket of this type.')
         cat=channel(cfg['category'])
         if not isinstance(cat,discord.CategoryChannel): return await reply(i,'Staff must configure this ticket category first.')
@@ -123,7 +135,8 @@ async def open_ticket(i,k):
         for rid in cfg['roles']:
             r=g.get_role(int(rid))
             if r and r!=g.default_role: ow[r]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
-        ch=await g.create_text_channel(f'{k}-{i.user.name}'[:90],category=cat,overwrites=ow,reason='Alpine ticket')
+        prefix=(re.sub(r'[^a-z0-9]+','-',cfg['name'].lower()).strip('-')[:45] or 'ticket') if k.startswith('custom-') else k
+        ch=await g.create_text_channel(f'{prefix}-{i.user.name}'[:90],category=cat,overwrites=ow,reason='Alpine ticket')
         t=dict(type=k,name=cfg['name'],owner=str(i.user.id),roles=cfg['roles'],sections=cfg['sections'],s=0,q=0,answers=[],state='question',claim='',created=int(time.time()),submitted=False,cleanup=[],history=[])
         save_ticket(ch.id,t)
         await log('ticket_open',{'Ticket':ch.mention,'Applicant':i.user.mention,'Type':cfg['name']},True)
@@ -496,7 +509,10 @@ async def sendverification(i:discord.Interaction):
 @bot.tree.command(name='sendticketpanel',description='Publish the configured ticket panel')
 async def sendticketpanel(i:discord.Interaction):
     if not permission(i,'administrator'):return await reply(i,'Administrator only.')
-    await i.response.defer(ephemeral=True);await publish_panel(i.channel);await reply(i,'Panel published.')
+    await i.response.defer(ephemeral=True)
+    try:await publish_panel(i.channel)
+    except ValueError as e:return await reply(i,str(e))
+    await reply(i,'Panel published.')
 async def announcement(i,title,body,link=None):
     if not permission(i,'manage_messages'):return await reply(i,'Manage Messages required.')
     await i.response.defer(ephemeral=True)
@@ -571,7 +587,7 @@ async def setup():
     async with bot:
         # Register persistent callbacks, including select with dummy options; actual answer is checked against stored question.
         for v in (controls(),submit_view(),choice_view(['Option'])):bot.add_view(v)
-        bot.add_view(Panel())
+        for key,t in config()['tickets'].items():bot.add_view(panel_view(key,t))
         bot.add_view(verification.view())
         guild=discord.Object(id=GUILD);bot.tree.copy_global_to(guild=guild)
         async def sync():
