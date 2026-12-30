@@ -4,6 +4,7 @@ from aiohttp import web
 from defaults import DEFAULT
 from store import config,put,get,stats,recent,ROOT,record,validate_ticket_types
 from social import deliver,normalize,status_for
+from urllib.parse import urlsplit
 import branding
 from verification import safe_role
 GUILD=int(os.environ['GUILD_ID'])
@@ -15,7 +16,7 @@ def sign(s):return hmac.new(SECRET.encode(),s.encode(),hashlib.sha256).hexdigest
 def token():
     x=f'{int(time.time())+43200}.{secrets.token_hex(20)}';return x+'.'+sign(x)
 def session(r):
-    t=r.cookies.get('er_session','')
+    t=r.cookies.get('alpine_session','')
     try:
         x,signature=t.rsplit('.',1)
         if int(x.split('.')[0])>time.time() and hmac.compare_digest(signature,sign(x)):return t
@@ -56,6 +57,13 @@ def validate(c,g):
         ch(s['channel'])
         if s['platform'] not in ('youtube','x','tiktok','twitch') or not s['account'] or not s['channel']:raise ValueError('Invalid social subscription')
         normalize(s['platform'],s['account'])
+    if set(c['emoji_ids'])!=set(DEFAULT['emoji_ids']) or any(not isinstance(v,str) or (v and not re.fullmatch(r'[0-9]{17,22}',v)) for v in c['emoji_ids'].values()):raise ValueError('Emoji IDs must be blank or numeric Discord IDs')
+    url=c['website_url']
+    if not isinstance(url,str) or len(url)>512:raise ValueError('Invalid website URL')
+    if url:
+        u=urlsplit(url)
+        if u.scheme!='https' or not u.hostname or u.username or u.password or any(ch.isspace() for ch in url):raise ValueError('Website must be a valid HTTPS URL')
+    if not isinstance(c['player_requirements'],str) or not 1<=len(c['player_requirements'])<=4000:raise ValueError('Requirements must be 1–4000 characters')
     if len(c['guidelines'])>4000:raise ValueError('Guidelines max 4000 characters')
     return c
 async def start_dashboard(bot,publish,embed,publish_verification):
@@ -69,9 +77,9 @@ async def start_dashboard(bot,publish,embed,publish_verification):
         d=await r.json()
         if not hmac.compare_digest(str(d.get('password','')),PASSWORD):raise web.HTTPUnauthorized(text='Incorrect password')
         attempts['global']=[]
-        resp=web.json_response({'ok':True});resp.set_cookie('er_session',token(),httponly=True,secure=os.getenv('INSECURE_LOCAL_COOKIE')!='1',samesite='Strict',max_age=43200,path='/');return resp
+        resp=web.json_response({'ok':True});resp.set_cookie('alpine_session',token(),httponly=True,secure=os.getenv('INSECURE_LOCAL_COOKIE')!='1',samesite='Strict',max_age=43200,path='/');return resp
     async def logout(r):
-        auth(r,True);res=web.json_response({'ok':True});res.del_cookie('er_session',path='/');return res
+        auth(r,True);res=web.json_response({'ok':True});res.del_cookie('alpine_session',path='/');return res
     async def state(r):
         t=auth(r);g=bot.get_guild(GUILD)
         return web.json_response(dict(config=config(),social_status=[status_for(x) for x in config()['social']],csrf=sign(t),stats={**stats(),'verified':len(get('verified_members',{}))},emojis=branding.status(bot),events=recent(),online=bot.is_ready(),server=g.name if g else 'Connecting',members=g.member_count if g else 0,channels=[dict(id=str(x.id),name=x.name,type=str(x.type)) for x in g.channels] if g else [],roles=[dict(id=str(x.id),name=x.name) for x in g.roles if not x.is_default()] if g else [],cases=get('cases',{}),transcripts=[p.stem for p in (ROOT/'transcripts').glob('*.txt')]))
@@ -79,7 +87,9 @@ async def start_dashboard(bot,publish,embed,publish_verification):
         auth(r,True)
         try:c=validate(await r.json(),bot.get_guild(GUILD))
         except (ValueError,TypeError,KeyError,AttributeError) as e:raise web.HTTPBadRequest(text=str(e))
-        put('config',c);record('dashboard','Configuration updated');return web.json_response({'ok':True})
+        old=config()['emoji_ids'];put('config',c);record('dashboard','Configuration updated')
+        if old!=c['emoji_ids']:await branding.refresh(bot,GUILD)
+        return web.json_response({'ok':True})
     async def panel(r):
         auth(r,True);d=await r.json();g=bot.get_guild(GUILD);ch=g.get_channel(int(d['channel'])) if g and str(d.get('channel','')).isdigit() else None
         import discord
