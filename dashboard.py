@@ -2,7 +2,7 @@ import os,hmac,hashlib,secrets,time,json,re
 from pathlib import Path
 from aiohttp import web
 from defaults import DEFAULT
-from store import config,put,get,stats,recent,ROOT,record
+from store import config,put,get,stats,recent,ROOT,record,validate_ticket_types
 from social import deliver,normalize,status_for
 from urllib.parse import urlsplit
 import branding
@@ -49,16 +49,7 @@ def validate(c,g):
     for x in c['audit_routes'].values():ch(x)
     roles(c['high_roles']);roles(c['trusted_roles'])
     if any(not isinstance(x,str) or not x.isdigit() for x in c['trusted_users']):raise ValueError('Invalid trusted user ID')
-    if set(c['tickets'])!=set(DEFAULT['tickets']):raise ValueError('Keep the four ticket types')
-    if len(c['panel_title'])>180 or len(c['panel_description'])>900:raise ValueError('Panel title/description too long')
-    if sum(len(t['description'])+len(t['name']) for t in c['tickets'].values())+len(c['panel_description'])>3800:raise ValueError('Combined panel text exceeds limit')
-    for t in c['tickets'].values():
-        ch(t['category'],True);roles(t['roles'])
-        if not t['name'] or len(t['name'])>80 or len(t['description'])>1200 or not 1<=len(t['sections'])<=15:raise ValueError('Invalid ticket title or sections')
-        for s in t['sections']:
-            if not s['name'] or len(s['name'])>256 or not 1<=len(s['questions'])<=25:raise ValueError('Invalid section')
-            for q in s['questions']:
-                if not q['text'] or len(q['text'])>2000 or len(q['options'])>25 or any(not x or len(x)>100 for x in q['options']):raise ValueError('Invalid question/options')
+    validate_ticket_types(c,config(),ch,roles)
     if set(c['rules'])!=set(DEFAULT['rules']):raise ValueError('Security rules cannot be removed')
     for r in c['rules'].values():
         if r['action'] not in ('log','timeout','strip','kick','kick_both','ban') or not 0<=int(r['minutes'])<=40320 or (r['action']=='timeout' and int(r['minutes'])<1) or not 1<=int(r['threshold'])<=100 or not 0<=int(r['window'])<=604800:raise ValueError('Invalid punishment')
@@ -104,7 +95,7 @@ async def start_dashboard(bot,publish,embed,publish_verification):
         import discord
         if not isinstance(ch,discord.TextChannel):raise web.HTTPBadRequest(text='Select a text channel')
         try:await publish(ch)
-        except discord.HTTPException as e:raise web.HTTPBadRequest(text=f'Discord rejected panel: {e}')
+        except (discord.HTTPException,ValueError) as e:raise web.HTTPBadRequest(text=f'Could not publish panel: {e}')
         return web.json_response({'ok':True})
     async def verify_panel(r):
         auth(r,True);g=bot.get_guild(GUILD);v=config()['verification']
